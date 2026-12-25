@@ -8,8 +8,32 @@ async function seedAccounts() {
   const hashAdmin123 = bcrypt.hashSync('admin123', 10);
 
   const accounts = [
-    { email: 'admin@siet.ac.in', password_hash: hashPass123, role: 'admin', name: 'System Administrator', designation: 'ADMIN' },
-    { email: 'hodcse@siet.ac.in', password_hash: hashPass123, role: 'faculty', name: 'Dr. HOD CSE', designation: 'HOD & Professor' }
+    {
+      email: 'admin@siet.ac.in',
+      password_hash: hashPass123,
+      role: 'admin',
+      name: 'System Administrator',
+      designation: 'HOD & Admin',
+      is_hod: true,
+    },
+    {
+      email: 'hodcse@siet.ac.in',
+      password_hash: hashPass123,
+      role: 'faculty',
+      name: 'Dr. HOD CSE',
+      designation: 'HOD & Professor',
+      is_hod: true,
+    },
+    {
+      email: 'advisor@siet.ac.in',
+      password_hash: hashPass123,
+      role: 'faculty',
+      name: 'Demo Class Advisor',
+      designation: 'Class Advisor',
+      advising_class: 'CSE-A',
+      advising_batch: '2024-2028',
+      is_hod: false,
+    }
   ];
 
   for (const acc of accounts) {
@@ -24,9 +48,27 @@ async function seedAccounts() {
       continue;
     }
 
-    const { error: fErr } = await supabase
+    const facultyPayload = {
+      user_id: user.id,
+      name: acc.name,
+      designation: acc.designation,
+      department: 'CSE',
+      ...(acc.advising_class ? { advising_class: acc.advising_class } : {}),
+      ...(acc.advising_batch ? { advising_batch: acc.advising_batch } : {}),
+      ...(acc.is_hod !== undefined ? { is_hod: acc.is_hod } : {}),
+    };
+
+    let { error: fErr } = await supabase
       .from('faculty')
-      .upsert({ user_id: user.id, name: acc.name, designation: acc.designation, department: 'CSE' }, { onConflict: 'user_id' });
+      .upsert(facultyPayload, { onConflict: 'user_id' });
+
+    if (fErr) {
+      // Fallback for older schemas missing optional advisor/HOD columns
+      const fallback = await supabase
+        .from('faculty')
+        .upsert({ user_id: user.id, name: acc.name, designation: acc.designation, department: 'CSE' }, { onConflict: 'user_id' });
+      fErr = fallback.error;
+    }
 
     if (fErr) {
       console.error(`Error creating faculty profile for ${acc.email}:`, fErr.message);

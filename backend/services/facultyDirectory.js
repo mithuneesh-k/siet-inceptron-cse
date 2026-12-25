@@ -18,6 +18,10 @@ const SEED_FACULTY_IDENTIFIERS = {
   'admin@srishakthi.ac.in': {
     username: 'admin_srishakthi',
     employee_id: 'FAC003'
+  },
+  'advisor@siet.ac.in': {
+    username: 'advisor',
+    employee_id: 'FAC004'
   }
 };
 

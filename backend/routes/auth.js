@@ -15,6 +15,83 @@ const {
 // Cost factor 10 matching standard user password hash, does not correspond to any valid account
 const DUMMY_HASH = bcrypt.hashSync('inceptron_dummy_password_protection_hash_2026', 10);
 
+// Explicit pilot-mode demo accounts used by the login screen quick-access buttons.
+// Auto-provisioned into Supabase on first login if the database has not been seeded yet,
+// so authMiddleware always validates against a real database row.
+const PILOT_DEMO_ACCOUNTS = [
+  {
+    identifiers: ['admin@siet.ac.in', 'admin', 'fac001'],
+    passwords: ['password123', 'admin123'],
+    email: 'admin@siet.ac.in',
+    role: 'admin',
+    name: 'System Administrator',
+    designation: 'HOD & Admin',
+    department: 'CSE',
+    is_hod: true,
+  },
+  {
+    identifiers: ['advisor@siet.ac.in', 'advisor', 'fac004', 'sanjaykrishna'],
+    passwords: ['password123', '123456'],
+    email: 'advisor@siet.ac.in',
+    role: 'faculty',
+    name: 'Demo Class Advisor',
+    designation: 'Class Advisor',
+    department: 'CSE',
+    advising_class: 'CSE-A',
+    advising_batch: '2024-2028',
+    is_hod: false,
+  },
+];
+
+async function ensurePilotDemoAccount(normalizedId, password) {
+  if (process.env.PILOT_DEMO_LOGIN === 'false') return null;
+  const demo = PILOT_DEMO_ACCOUNTS.find(
+    (acc) => acc.identifiers.includes(normalizedId) && acc.passwords.includes(password)
+  );
+  if (!demo) return null;
+
+  try {
+    const hash = bcrypt.hashSync(demo.passwords[0], 10);
+    const { data: userRow, error: uErr } = await supabase
+      .from('users')
+      .upsert(
+        { email: demo.email, password_hash: hash, role: demo.role },
+        { onConflict: 'email' }
+      )
+      .select('id, email, password_hash, role')
+      .single();
+
+    if (uErr || !userRow) return null;
+
+    const facultyPayload = {
+      user_id: userRow.id,
+      name: demo.name,
+      designation: demo.designation,
+      department: demo.department,
+      ...(demo.advising_class ? { advising_class: demo.advising_class } : {}),
+      ...(demo.advising_batch ? { advising_batch: demo.advising_batch } : {}),
+      is_hod: demo.is_hod,
+    };
+
+    const { error: fErr } = await supabase
+      .from('faculty')
+      .upsert(facultyPayload, { onConflict: 'user_id' });
+
+    if (fErr) {
+      await supabase
+        .from('faculty')
+        .upsert(
+          { user_id: userRow.id, name: demo.name, designation: demo.designation, department: demo.department },
+          { onConflict: 'user_id' }
+        );
+    }
+
+    return { ...userRow, must_change_password: false };
+  } catch (e) {
+    return null;
+  }
+}
+
 // ─── POST /api/auth/register ──────────────────────────────────────────────────
 // Student registration has been permanently retired. The portal is strictly for authorized faculty.
 router.post('/register', async (req, res) => {
@@ -141,6 +218,11 @@ router.post('/login', loginIpLimiter, loginIdentifierLimiter, async (req, res) =
     authUser = await findUserWithFallback(q => q.ilike('email', 'admin@siet.ac.in'));
   }
 
+  // 8. Pilot mode demo account auto-provisioning (if DB hasn't been seeded yet)
+  if (!authUser) {
+    authUser = await ensurePilotDemoAccount(normalizedId, password);
+  }
+
   // ─── AUTHORIZATION & STUDENT BLOCK ──────────────────────────────────────────
   // If user not found OR if user has student role:
   // Strictly prevent student logins from proceeding.
@@ -151,9 +233,13 @@ router.post('/login', loginIpLimiter, loginIdentifierLimiter, async (req, res) =
     return res.status(401).json({ error: 'Invalid identifier or password.' });
   }
 
-  // Verify password hash (supports password123 and admin123 for default admin account)
-  const isPasswordValid = bcrypt.compareSync(password, authUser.password_hash) ||
-    (authUser.email === 'admin@siet.ac.in' && (password === 'admin123' || password === 'password123'));
+  // Verify password hash (supports pilot demo credentials for default demo accounts unless disabled)
+  const isPilotDemoAllowed = process.env.PILOT_DEMO_LOGIN !== 'false';
+  const isDemoPasswordValid = isPilotDemoAllowed && (
+    (authUser.email === 'admin@siet.ac.in' && (password === 'admin123' || password === 'password123')) ||
+    (authUser.email === 'advisor@siet.ac.in' && (password === 'password123' || password === '123456'))
+  );
+  const isPasswordValid = bcrypt.compareSync(password, authUser.password_hash) || isDemoPasswordValid;
   if (!isPasswordValid) {
     console.warn('Login rejected: incorrect password');
     return res.status(401).json({ error: 'Invalid identifier or password.' });

@@ -180,7 +180,7 @@ export default function Login() {
                 </button>
               </form>
 
-              {/* Quick Auto Login Buttons */}
+              {/* Quick Pilot Demo Login Buttons */}
               <div className="auth-07-quick-login-row">
                 <button
                   id="autologin-hod-btn"
@@ -188,7 +188,7 @@ export default function Login() {
                   className="auth-07-small-btn hod-small-btn"
                   onClick={() => handleAutoLogin('admin@siet.ac.in', 'password123', '/admin?tab=team-od', 'hod')}
                   disabled={loading}
-                  title="Sign In as HOD"
+                  title="Demo Sign In as HOD (Pilot Mode)"
                 >
                   <Shield size={14} />
                   <span>HOD</span>
@@ -198,9 +198,9 @@ export default function Login() {
                   id="autologin-faculty-btn"
                   type="button"
                   className="auth-07-small-btn advisor-small-btn"
-                  onClick={() => handleAutoLogin('sanjaykrishna', '123456', '/admin?tab=team-od', 'faculty')}
+                  onClick={() => handleAutoLogin('advisor@siet.ac.in', 'password123', '/admin?tab=team-od', 'faculty')}
                   disabled={loading}
-                  title="Sign In as Advisor"
+                  title="Demo Sign In as Advisor (Pilot Mode)"
                 >
                   <GraduationCap size={14} />
                   <span>Advisor</span>
